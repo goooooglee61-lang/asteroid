@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ПКО: Перехват астероида — Проект 35</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* Базовые стили и аркадная тема Missile Command */
+    :root {
+      --bg-radar: #030712;
+      --bg-panel: #0b1224;
+      --bg-card: #111b34;
+      --line-grid: rgba(34, 211, 238, 0.11);
+      --border-ui: rgba(56, 189, 248, 0.25);
+      --cyan: #22d3ee;
+      --amber: #fbbf24;
+      --emerald: #34d399;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text-main: #f8fafc;
+      --text-dim: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background-color: var(--bg-radar);
+      color: var(--text-main);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Тонкая неоновая сетка на фоне */
+    .radar-bg {
+      background-image:
+        radial-gradient(circle at 50% 92%, rgba(34, 211, 238, 0.14), transparent 52%),
+        radial-gradient(circle at 15% 15%, rgba(251, 113, 133, 0.08), transparent 40%),
+        linear-gradient(to right, var(--line-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--line-grid) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Объёмные аркадные кнопки с тактильным откликом */
+    .arcade-btn {
+      transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+    .arcade-btn:active:not(:disabled) {
+      transform: translateY(2px) scale(0.99);
+    }
+
+    .btn-fire {
+      background: linear-gradient(135deg, #06b6d4 0%, #2563eb 55%, #7c3aed 100%);
+      box-shadow: 0 4px 18px rgba(34, 211, 238, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .btn-fire:hover:not(:disabled) {
+      filter: brightness(1.09);
+    }
+
+    /* Кастомные ползунки с крупной зоной касания */
+    input[type="range"].mc-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].mc-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: #22d3ee;
+      border: 3px solid #030712;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
+      cursor: pointer;
+    }
+    input[type="range"].mc-slider::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: #22d3ee;
+      border: 3px solid #030712;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.7);
+      cursor: pointer;
+    }
+
+    /* Холст радара/неба */
+    .radar-frame {
+      position: relative;
+      width: 100%;
+      height: clamp(290px, 54dvh, 560px);
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      background: #030712;
+      box-shadow: inset 0 0 40px rgba(8, 145, 178, 0.14);
+      touch-action: none;
+    }
+
+    #radarCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+  </style>
+</head>
+<body class="radar-bg min-h-dvh flex flex-col">
+  <!-- Верхняя панель: название, волна, очки, скорость симуляции, пауза, звук -->
+  <header class="w-full border-b border-cyan-500/20 bg-slate-950/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold tracking-wider uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/35">
+          ПКО // ПРОЕКТ 35
+        </span>
+        <span class="text-sm sm:text-base font-extrabold text-white">Перехват астероида</span>
+        <span id="waveBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30 tabular-nums">
+          Волна 1/3
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="px-3 py-1 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs font-bold tabular-nums">
+          ОЧКИ: <span id="scoreVal" class="text-amber-300">0</span>
+        </div>
+
+        <!-- Переключатель скорости 1x / 2x -->
+        <div class="flex rounded-lg bg-slate-900 border border-slate-700/80 p-0.5">
+          <button type="button" id="spd1Btn" class="arcade-btn px-2.5 py-1 rounded-md text-xs font-extrabold bg-cyan-500/25 text-cyan-300">
+            1×
+          </button>
+          <button type="button" id="spd2Btn" class="arcade-btn px-2.5 py-1 rounded-md text-xs font-extrabold text-slate-400 hover:text-white">
+            2×
+          </button>
+        </div>
+
+        <button type="button" id="pauseBtn" class="arcade-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 hover:border-cyan-400 text-slate-100 min-h-[34px]">
+          ⏸ Пауза
+        </button>
+
+        <button type="button" id="resetBtn" class="arcade-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 hover:border-amber-400 text-slate-100 min-h-[34px]">
+          ↺ Рестарт
+        </button>
+
+        <button type="button" id="soundBtn" aria-label="Переключить звук" class="arcade-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 min-h-[34px]">
+          🔊 Звук
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основной контент: Радар слева + Пульт управления и телеметрия справа -->
+  <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-3 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+    <!-- Левая колонка: аркадный радар + быстрый статус -->
+    <section class="lg:col-span-8 flex flex-col gap-2.5 w-full min-w-0">
+      <!-- Строка ключевых показателей в реальном времени -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Целей в волне</div>
+          <div id="hudTargets" class="text-sm sm:text-base font-extrabold text-amber-300 tabular-nums mt-0.5">0 / 1</div>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Время до встречи</div>
+          <div id="hudEta" class="text-sm sm:text-base font-extrabold text-cyan-300 tabular-nums mt-0.5">—</div>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Ошибка Δr (мин / тек)</div>
+          <div id="hudMiss" class="text-sm sm:text-base font-extrabold text-emerald-300 tabular-nums mt-0.5">—</div>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Режим / Купол</div>
+          <div id="hudPhase" class="text-xs sm:text-sm font-extrabold text-violet-300 tabular-nums mt-0.5">СЛОУ-МО 0.25×</div>
+        </div>
+      </div>
+
+      <!-- Радар / Небо ПКО -->
+      <div class="radar-frame" id="radarFrame">
+        <canvas id="radarCanvas"></canvas>
+
+        <!-- Верхняя подсказка внутри радара -->
+        <div class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <span id="radarHint" class="px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold bg-slate-950/80 border border-cyan-400/30 text-cyan-200 backdrop-blur-sm">
+            Наведите курсор для прогноза • ЛКМ — мгновенный старт
+          </span>
+          <span id="domeHpPill" class="px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold bg-slate-950/80 border border-emerald-400/30 text-emerald-300 tabular-nums backdrop-blur-sm">
+            ЖИЗНИ: ♥♥♥ (3/3)
+          </span>
+        </div>
+
+        <!-- Компактное сворачиваемое окошко критериев успеха в нижнем правом углу радара -->
+        <div class="absolute bottom-2.5 right-2.5 z-10 max-w-[260px] sm:max-w-[285px]">
+          <button
+            type="button"
+            id="criteriaToggleBtn"
+            aria-expanded="false"
+            class="arcade-btn w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-[11px] font-extrabold uppercase tracking-wider bg-slate-950/85 hover:bg-slate-900 border border-cyan-400/35 text-cyan-200 backdrop-blur-md shadow-lg"
+          >
+            <span>📋 Критерии успеха</span>
+            <span id="criteriaChevron" class="text-cyan-400">▾</span>
+          </button>
+
+          <div
+            id="criteriaPopover"
+            class="hidden mt-1.5 rounded-xl bg-slate-950/95 border border-slate-700/90 p-2.5 shadow-2xl backdrop-blur-md text-[11px]"
+          >
+            <div class="flex items-center justify-between mb-1.5 text-[10px] text-slate-400">
+              <span>Порог по Δr_min</span>
+              <span>1 px = 10 км</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center justify-between rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-2 py-1">
+                <span class="text-emerald-200 font-semibold">≤ 500 км</span>
+                <span class="font-extrabold text-emerald-300">УСПЕХ (S / A)</span>
+              </div>
+              <div class="flex items-center justify-between rounded-lg bg-amber-500/10 border border-amber-500/25 px-2 py-1">
+                <span class="text-amber-200 font-semibold">501–2000 км</span>
+                <span class="font-extrabold text-amber-300">БЛИЗКИЙ ПРОЛЁТ (B)</span>
+              </div>
+              <div class="flex items-center justify-between rounded-lg bg-rose-500/10 border border-rose-500/25 px-2 py-1">
+                <span class="text-rose-200 font-semibold">&gt; 2000 км</span>
+                <span class="font-extrabold text-rose-300">ПРОМАХ (F)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Легенда траекторий под радаром -->
+      <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-1 rounded bg-rose-400 inline-block"></span> Траектория астероида
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-1 rounded bg-amber-400 inline-block"></span> Броня (2 хита)
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-4 border-t-2 border-dashed border-cyan-300 inline-block"></span> Прогноз перехвата
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-full bg-indigo-400/70 border border-indigo-200 inline-block"></span> Временная гравитация
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-1 rounded bg-amber-300 inline-block"></span> Фактический полёт
+          </span>
+        </div>
+        <span id="waveTitleShort" class="font-bold text-amber-300">Волна 1: Вход в атмосферу</span>
+      </div>
+    </section>
+
+    <!-- Правая колонка: статус манёвра, цели и мгновенный пуск -->
+    <aside class="lg:col-span-4 flex flex-col gap-3 w-full min-w-0">
+      <div class="rounded-2xl bg-slate-900/90 border border-cyan-500/25 p-3.5 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-300">
+            Управление перехватом
+          </h2>
+          <span id="maneuverBadge" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-500/20 border border-indigo-400/35 text-indigo-200">
+            Грави-манёвр: нет
+          </span>
+        </div>
+
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5 flex flex-col gap-1.5 text-xs">
+          <div class="flex items-center justify-between text-slate-300">
+            <span>Курс / скорость пуска</span>
+            <strong id="aimSummaryBadge" class="text-cyan-300 tabular-nums">56° • 470 м/с</strong>
+          </div>
+          <div class="flex items-center justify-between text-slate-300">
+            <span>Астероидов / планет</span>
+            <strong id="waveBodiesBadge" class="text-amber-300 tabular-nums">1 цель • 0 планет</strong>
+          </div>
+        </div>
+
+        <button type="button" id="launchBtn" class="arcade-btn btn-fire w-full py-3 px-4 rounded-xl text-sm font-black uppercase tracking-wider text-white min-h-[48px]">
+          🚀 СТАРТ СРАЗУ (ЛКМ)
+        </button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Модальное окно численного итога с рангом и объяснением критериев -->
+  <div id="summaryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-5">
+    <div class="w-full max-w-lg rounded-2xl bg-slate-900 border border-cyan-400/40 shadow-2xl p-4 sm:p-6 flex flex-col gap-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span id="resTag" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 mb-1.5">
+            ИТОГ МОДЕЛИРОВАНИЯ
+          </span>
+          <h3 id="resTitle" class="text-xl sm:text-2xl font-black text-white">Перехват выполнен</h3>
+        </div>
+        <div id="resRank" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-black bg-emerald-500/20 text-emerald-300 border-2 border-emerald-400/50 shrink-0">
+          S
+        </div>
+      </div>
+
+      <p id="resExplanation" class="text-xs sm:text-sm text-slate-300 leading-relaxed bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+        Пояснение критерия успеха и анализа траектории.
+      </p>
+
+      <!-- Точные численные показатели -->
+      <div class="grid grid-cols-2 gap-2 text-xs sm:text-sm">
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5">
+          <div class="text-[11px] text-slate-400">Перехвачено целей</div>
+          <div id="resIntercepted" class="font-extrabold text-amber-300 tabular-nums mt-0.5">1 / 1</div>
+        </div>
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5">
+          <div class="text-[11px] text-slate-400">Время до встречи</div>
+          <div id="resEta" class="font-extrabold text-cyan-300 tabular-nums mt-0.5">1.85 с</div>
+        </div>
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5">
+          <div class="text-[11px] text-slate-400">Ошибка по месту встречи Δr_min</div>
+          <div id="resDeltaR" class="font-extrabold text-emerald-300 tabular-nums mt-0.5">140 км</div>
+        </div>
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5">
+          <div class="text-[11px] text-slate-400">Параметры пуска (V / α)</div>
+          <div id="resParams" class="font-extrabold text-slate-100 tabular-nums mt-0.5">470 м/с • 56°</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <button type="button" id="retryWaveBtn" class="arcade-btn flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white min-h-[46px]">
+          ↺ Повторить волну
+        </button>
+        <button type="button" id="nextWaveBtn" class="arcade-btn btn-fire flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider text-white min-h-[46px]">
+          Следующая волна →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ПКО: Перехват астероида (Проект 35)
+     * Мгновенный старт по ЛКМ, нарастающее число астероидов и гравитационные манёвры вокруг планет.
+     */
+    (function () {
+      "use strict";
+
+      const WORLD_W = 960;
+      const WORLD_H = 560;
+      const KM_PER_PX = 10;
+      const DOME_CENTER = { x: WORLD_W * 0.5, y: WORLD_H + 65 };
+      const DOME_RADIUS = 165;
+      const BATTERY_POS = { x: WORLD_W * 0.5, y: WORLD_H - 36 };
+      const GRAV_CONST = 235000; // Усиленное гравитационное притяжение планет для перехватчиков и астероидов
+      const BASE_LEVEL_COUNT = 3; // 3 основных уровня, далее бесконечный режим
+      const MAX_ACTIVE_INTERCEPTORS = 2; // Максимум 2 перехватчика одновременно в воздухе
+
+      // 3 основных уровня; после них запускается бесконечный режим со случайными спавнами
+      const WAVES = [
+        {
+          id: 1,
+          name: "Волна 1: Одиночный вход",
+          planetTemplates: [
+            { name: "Кронос", x: 480, y: 265, radius: 34, mu: 1.45, color: "#6366f1", accent: "#a5b4fc", appearAt: 0.2, lifetime: 6.5 }
+          ],
+          asteroids: [
+            { id: "A1", x: 155, y: 82, vx: 138, vy: 66, ax: 0, ay: 6, radius: 18, spin: 1.5, hp: 1, spawnDelay: 0 }
+          ],
+          preset: { speed: 470, angle: 56 }
+        },
+        {
+          id: 2,
+          name: "Волна 2: Броня и временные планеты",
+          planetTemplates: [
+            { name: "Титания", x: 345, y: 255, radius: 32, mu: 1.55, color: "#0ea5e9", accent: "#7dd3fc", appearAt: 0.1, lifetime: 6.2 },
+            { name: "Веста", x: 635, y: 235, radius: 35, mu: 1.65, color: "#8b5cf6", accent: "#c4b5fd", appearAt: 1.1, lifetime: 6.0 }
+          ],
+          asteroids: [
+            { id: "A1", x: 140, y: 82, vx: 142, vy: 66, ax: 3, ay: 7, radius: 21, spin: 1.8, hp: 2, spawnDelay: 0 },
+            { id: "A2", x: 820, y: 90, vx: -138, vy: 70, ax: -3, ay: 7, radius: 16, spin: -2.2, hp: 1, spawnDelay: 0.6 }
+          ],
+          preset: { speed: 515, angle: 64 }
+        },
+        {
+          id: 3,
+          name: "Волна 3: Гравитационный шторм",
+          planetTemplates: [
+            { name: "Эреб", x: 280, y: 245, radius: 34, mu: 1.75, color: "#3b82f6", accent: "#93c5fd", appearAt: 0.1, lifetime: 5.8 },
+            { name: "Никс", x: 500, y: 215, radius: 30, mu: 1.6, color: "#a855f7", accent: "#d8b4fe", appearAt: 0.9, lifetime: 5.6 },
+            { name: "Гиперион", x: 705, y: 270, radius: 36, mu: 1.8, color: "#14b8a6", accent: "#5eead4", appearAt: 1.6, lifetime: 5.8 }
+          ],
+          asteroids: [
+            { id: "A1", x: 125, y: 84, vx: 152, vy: 68, ax: 4, ay: 7, radius: 21, spin: 2.3, hp: 2, spawnDelay: 0 },
+            { id: "A2", x: 835, y: 78, vx: -155, vy: 72, ax: -4, ay: 7, radius: 16, spin: -2.5, hp: 1, spawnDelay: 0.4 },
+            { id: "A3", x: 485, y: 54, vx: 28, vy: 88, ax: 0, ay: 8, radius: 20, spin: 2.8, hp: 2, spawnDelay: 0.9 }
+          ],
+          preset: { speed: 560, angle: 82 }
+        }
+      ];
+
+      const PLANET_POOL = [
+        { name: "Кронос", radius: 34, mu: 1.55, color: "#6366f1", accent: "#a5b4fc" },
+        { name: "Титания", radius: 32, mu: 1.65, color: "#0ea5e9", accent: "#7dd3fc" },
+        { name: "Веста", radius: 35, mu: 1.7, color: "#8b5cf6", accent: "#c4b5fd" },
+        { name: "Гиперион", radius: 36, mu: 1.8, color: "#14b8a6", accent: "#5eead4" }
+      ];
+
+      const SoundFX = {
+        ctx: null,
+        enabled: true,
+        ensureCtx() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        },
+        playBeep(freq, duration = 0.08, type = "sine", gainVal = 0.08) {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        },
+        playLaunch() {
+          this.playBeep(250, 0.11, "sawtooth", 0.09);
+          setTimeout(() => this.playBeep(560, 0.13, "triangle", 0.09), 70);
+        },
+        playExplosion(good) {
+          if (good) {
+            this.playBeep(587.33, 0.11, "triangle", 0.11);
+            setTimeout(() => this.playBeep(880, 0.22, "triangle", 0.11), 90);
+          } else {
+            this.playBeep(155, 0.28, "sawtooth", 0.1);
+          }
+        }
+      };
+
+      const els = {
+        waveBadge: document.getElementById("waveBadge"),
+        waveTitleShort: document.getElementById("waveTitleShort"),
+        scoreVal: document.getElementById("scoreVal"),
+        spd1Btn: document.getElementById("spd1Btn"),
+        spd2Btn: document.getElementById("spd2Btn"),
+        pauseBtn: document.getElementById("pauseBtn"),
+        resetBtn: document.getElementById("resetBtn"),
+        soundBtn: document.getElementById("soundBtn"),
+        hudTargets: document.getElementById("hudTargets"),
+        hudEta: document.getElementById("hudEta"),
+        hudMiss: document.getElementById("hudMiss"),
+        hudPhase: document.getElementById("hudPhase"),
+        radarHint: document.getElementById("radarHint"),
+        domeHpPill: document.getElementById("domeHpPill"),
+        criteriaToggleBtn: document.getElementById("criteriaToggleBtn"),
+        criteriaChevron: document.getElementById("criteriaChevron"),
+        criteriaPopover: document.getElementById("criteriaPopover"),
+        radarFrame: document.getElementById("radarFrame"),
+        radarCanvas: document.getElementById("radarCanvas"),
+        maneuverBadge: document.getElementById("maneuverBadge"),
+        aimSummaryBadge: document.getElementById("aimSummaryBadge"),
+        waveBodiesBadge: document.getElementById("waveBodiesBadge"),
+        launchBtn: document.getElementById("launchBtn"),
+        summaryModal: document.getElementById("summaryModal"),
+        resTag: document.getElementById("resTag"),
+        resTitle: document.getElementById("resTitle"),
+        resRank: document.getElementById("resRank"),
+        resExplanation: document.getElementById("resExplanation"),
+        resIntercepted: document.getElementById("resIntercepted"),
+        resEta: document.getElementById("resEta"),
+        resDeltaR: document.getElementById("resDeltaR"),
+        resParams: document.getElementById("resParams"),
+        retryWaveBtn: document.getElementById("retryWaveBtn"),
+        nextWaveBtn: document.getElementById("nextWaveBtn")
+      };
+
+      const ctx = els.radarCanvas.getContext("2d");
+
+      const game = {
+        waveIdx: 0,
+        endlessMode: false,
+        endlessWaveNum: 0,
+        endlessSpawnTimer: 0,
+        endlessPlanetTimer: 0,
+        endlessSeq: 0,
+        phase: "planning", // "planning" | "flight" | "finished"
+        paused: false,
+        timeScale: 1,
+        simTime: 0,
+        score: 0,
+        lives: 3,
+        maxLives: 3,
+        speed: 470,
+        angleDeg: 56,
+        planets: [],
+        asteroids: [],
+        interceptors: [],
+        interceptedCount: 0,
+        gravityAssistUsed: false,
+        prediction: null,
+        particles: [],
+        shockwaves: [],
+        bgStars: Array.from({ length: 78 }, (_, i) => ({
+          x: ((i * 197) % WORLD_W),
+          y: ((i * 113) % WORLD_H),
+          r: 0.7 + (i % 3) * 0.65,
+          speedY: 3 + (i % 4) * 2.5,
+          twinklePhase: i * 0.9,
+          hue: i % 5 === 0 ? "#bae6fd" : i % 7 === 0 ? "#fde68a" : "#e2e8f0"
+        })),
+        shake: 0,
+        sweepAngle: -Math.PI * 0.5,
+        viewport: { scale: 1, ox: 0, oy: 0 },
+        lastFrameMs: 0
+      };
+
+      /**
+       * Возвращает силу/прозрачность планеты в момент времени t (появляется на несколько секунд и исчезает)
+       */
+      function getPlanetStrengthAtTime(pl, t) {
+        if (pl.expired) return 0;
+        const start = pl.appearAt ?? 0;
+        const end = start + (pl.lifetime ?? 5.0);
+        if (t < start || t > end) return 0;
+
+        const fadeIn = 0.45;
+        const fadeOut = 0.65;
+        if (t - start < fadeIn) {
+          return Math.max(0.05, (t - start) / fadeIn);
+        }
+        if (end - t < fadeOut) {
+          return Math.max(0.05, (end - t) / fadeOut);
+        }
+        return 1;
+      }
+
+      /**
+       * Суммарное гравитационное ускорение от активных в момент t планет в точке (x, y)
+       */
+      function computeGravityAt(planets, x, y, t = game.simTime) {
+        let gx = 0;
+        let gy = 18; // Лёгкий фоновый дрейф вниз
+        for (const p of planets) {
+          const strength = getPlanetStrengthAtTime(p, t);
+          if (strength <= 0.01) continue;
+          const dx = p.x - x;
+          const dy = p.y - y;
+          const distSq = dx * dx + dy * dy;
+          const softDistSq = Math.max(distSq, (p.radius + 16) * (p.radius + 16));
+          const dist = Math.sqrt(softDistSq);
+          const pull = (GRAV_CONST * p.mu * strength) / softDistSq;
+          gx += (dx / dist) * pull;
+          gy += (dy / dist) * pull;
+        }
+        return { gx, gy };
+      }
+
+      function createRandomAsteroid(seqNum, difficultyBoost = 0) {
+        const isArmored = Math.random() < 0.34; // Иногда появляется астероид с 2 попаданиями
+        const fromLeft = Math.random() < 0.5;
+        const x = fromLeft
+          ? 90 + Math.random() * 240
+          : WORLD_W - 90 - Math.random() * 240;
+        const y = 38 + Math.random() * 68;
+        const speedBase = 128 + difficultyBoost * 10 + Math.random() * 42;
+        const targetX = WORLD_W * (0.28 + Math.random() * 0.44);
+        const targetY = WORLD_H - 40;
+        const dx = targetX - x;
+        const dy = targetY - y;
+        const len = Math.hypot(dx, dy) || 1;
+        const vx = (dx / len) * speedBase;
+        const vy = Math.max(58, (dy / len) * speedBase * 0.72);
+
+        return {
+          id: `A${seqNum}`,
+          idx: seqNum,
+          x,
+          y,
+          vx,
+          vy,
+          ax: (Math.random() - 0.5) * 8,
+          ay: 6 + Math.random() * 3,
+          radius: isArmored ? 21 : 16,
+          spin: (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.8),
+          hp: isArmored ? 2 : 1,
+          maxHp: isArmored ? 2 : 1,
+          hitCooldown: 0,
+          spawnDelay: 0,
+          active: true,
+          intercepted: false,
+          minDistPx: Infinity,
+          closestTime: 0,
+          closestAst: { x, y },
+          closestInt: { x: BATTERY_POS.x, y: BATTERY_POS.y },
+          wasApproaching: false,
+          trail: [{ x, y }]
+        };
+      }
+
+      function createRandomPlanet(seqNum, startOffset = 0.25) {
+        const tpl = PLANET_POOL[seqNum % PLANET_POOL.length];
+        return {
+          ...tpl,
+          id: `P${seqNum}`,
+          x: 210 + Math.random() * (WORLD_W - 420),
+          y: 165 + Math.random() * 145,
+          appearAt: startOffset,
+          lifetime: 3.8 + Math.random() * 2.4,
+          expired: false
+        };
+      }
+
+      /**
+       * Интегрирует траектории всех астероидов и перехватчика с временной гравитацией планет (t0 = 0)
+       */
+      function computePrediction(wave, speed, angleDeg, planetsList, asteroidsList) {
+        const dt = 0.025;
+        const maxTime = 10.5;
+        const rad = (angleDeg * Math.PI) / 180;
+        const baseTime = game.simTime;
+
+        const astStates = asteroidsList.map((a) => ({
+          id: a.id,
+          x: a.x,
+          y: a.y,
+          vx: a.vx,
+          vy: a.vy,
+          ax: a.ax,
+          ay: a.ay,
+          radius: a.radius,
+          spawnDelay: a.spawnDelay || 0,
+          points: [],
+          minDistPx: Infinity,
+          closestTime: 0,
+          closestAst: { x: a.x, y: a.y },
+          closestInt: { x: BATTERY_POS.x, y: BATTERY_POS.y }
+        }));
+
+        let sx = BATTERY_POS.x;
+        let sy = BATTERY_POS.y;
+        let svx = -Math.cos(rad) * speed * 0.42;
+        let svy = -Math.sin(rad) * speed * 0.42;
+        const intPoints = [{ x: sx, y: sy }];
+
+        let totalDeflectionAngle = 0;
+        let prevVelAngle = Math.atan2(svy, svx);
+
+        let bestOverallDistPx = Infinity;
+        let bestOverallTime = 0;
+        let bestTarget = astStates[0] || null;
+
+        for (let step = 1; step <= Math.floor(maxTime / dt); step++) {
+          const dtFromNow = step * dt;
+          const simT = baseTime + dtFromNow;
+
+          // Движение перехватчика под временной гравитацией планет
+          const gInt = computeGravityAt(planetsList, sx, sy, simT);
+          svx += gInt.gx * dt;
+          svy += gInt.gy * dt;
+          sx += svx * dt;
+          sy += svy * dt;
+
+          const curVelAngle = Math.atan2(svy, svx);
+          let deltaAng = curVelAngle - prevVelAngle;
+          while (deltaAng > Math.PI) deltaAng -= Math.PI * 2;
+          while (deltaAng < -Math.PI) deltaAng += Math.PI * 2;
+          totalDeflectionAngle += Math.abs(deltaAng);
+          prevVelAngle = curVelAngle;
+
+          if (step % 2 === 0) {
+            intPoints.push({ x: sx, y: sy });
+          }
+
+          // Движение каждого астероида (с уменьшенной гравитацией планет) и проверка сближения
+          for (const st of astStates) {
+            if (simT < st.spawnDelay) continue;
+            const gAst = computeGravityAt(planetsList, st.x, st.y, simT);
+            st.vx += (st.ax + gAst.gx * 0.25) * dt;
+            st.vy += (st.ay + (gAst.gy - 18) * 0.25) * dt;
+
+            // Мягкое огибание планет без отскока как от мячика
+            for (const pl of planetsList) {
+              if (getPlanetStrengthAtTime(pl, simT) <= 0.05) continue;
+              const dx = st.x - pl.x;
+              const dy = st.y - pl.y;
+              const dist = Math.hypot(dx, dy) || 1;
+              const safeR = pl.radius + st.radius + 14;
+              if (dist < safeR) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                st.x = pl.x + nx * safeR;
+                st.y = pl.y + ny * safeR;
+              }
+            }
+
+            st.x += st.vx * dt;
+            st.y += st.vy * dt;
+
+            // Ограничение с боков: метеор отражается от боковых границ игрового поля
+            if (st.x < st.radius + 10) {
+              st.x = st.radius + 10;
+              if (st.vx < 0) st.vx = -st.vx * 0.88;
+            } else if (st.x > WORLD_W - st.radius - 10) {
+              st.x = WORLD_W - st.radius - 10;
+              if (st.vx > 0) st.vx = -st.vx * 0.88;
+            }
+
+            if (step % 3 === 0) {
+              st.points.push({ x: st.x, y: st.y });
+            }
+
+            const d = Math.hypot(st.x - sx, st.y - sy);
+            if (d < st.minDistPx) {
+              st.minDistPx = d;
+              st.closestTime = dtFromNow;
+              st.closestAst = { x: st.x, y: st.y };
+              st.closestInt = { x: sx, y: sy };
+            }
+
+            if (d < bestOverallDistPx) {
+              bestOverallDistPx = d;
+              bestOverallTime = dtFromNow;
+              bestTarget = st;
+            }
+          }
+        }
+
+        const gravityAssist = planetsList.length > 0 && totalDeflectionAngle >= 0.34;
+        const missKm = Number.isFinite(bestOverallDistPx)
+          ? Math.round(bestOverallDistPx * KM_PER_PX)
+          : 9999;
+
+        return {
+          astTrajectories: astStates,
+          intPoints,
+          minDistPx: bestOverallDistPx,
+          missKm,
+          etaSec: Math.max(0, bestOverallTime),
+          closestTime: bestOverallTime,
+          closestAst: bestTarget ? bestTarget.closestAst : { x: WORLD_W * 0.5, y: 120 },
+          closestInt: bestTarget ? bestTarget.closestInt : { x: sx, y: sy },
+          gravityAssist
+        };
+      }
+
+      function recalculatePredictions() {
+        const wave = WAVES[Math.min(game.waveIdx, BASE_LEVEL_COUNT - 1)];
+        game.prediction = computePrediction(
+          wave,
+          game.speed,
+          game.angleDeg,
+          game.planets,
+          game.asteroids.filter((a) => a.active)
+        );
+        updateHud();
+        syncControlLabels();
+      }
+
+      /**
+       * Наводит батарею ПКО на заданные мировые координаты радара и обновляет прогноз полёта
+       */
+      function aimTowardWorldPoint(wx, wy, syncSliders = false) {
+        void syncSliders;
+        const dx = BATTERY_POS.x - wx;
+        const dy = BATTERY_POS.y - wy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 4) return;
+
+        const rawDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        game.angleDeg = Math.round(Math.max(12, Math.min(168, rawDeg)));
+
+        // Оцениваем начальную скорость перехватчика в зависимости от дистанции до точки наведения
+        const estSpeed = Math.round(360 + Math.min(340, dist * 0.58));
+        game.speed = Math.max(300, Math.min(720, estSpeed));
+
+        recalculatePredictions();
+      }
+
+      function syncControlLabels() {
+        const activePlanets = game.planets.filter((p) => getPlanetStrengthAtTime(p, game.simTime) > 0.05).length;
+        const inFlightCount = game.interceptors.length;
+        const readyCount = MAX_ACTIVE_INTERCEPTORS - inFlightCount;
+        if (els.aimSummaryBadge) {
+          els.aimSummaryBadge.textContent = `${game.angleDeg}° • ${game.speed} м/с`;
+        }
+        if (els.waveBodiesBadge) {
+          const activeAst = game.asteroids.filter((a) => a.active).length;
+          els.waveBodiesBadge.textContent = `${activeAst} целей • ${activePlanets} планет`;
+        }
+        if (els.launchBtn && game.phase !== "finished") {
+          if (readyCount > 0) {
+            els.launchBtn.disabled = false;
+            els.launchBtn.textContent = `🚀 СТАРТ СРАЗУ (${readyCount}/${MAX_ACTIVE_INTERCEPTORS})`;
+          } else {
+            els.launchBtn.disabled = true;
+            els.launchBtn.textContent = `📡 В ПОЛЁТЕ (${MAX_ACTIVE_INTERCEPTORS}/${MAX_ACTIVE_INTERCEPTORS})`;
+          }
+        }
+        if (els.maneuverBadge) {
+          const active = (game.prediction && game.prediction.gravityAssist) || game.gravityAssistUsed;
+          els.maneuverBadge.textContent = active ? "Грави-манёвр: АКТИВЕН" : "Грави-манёвр: нет";
+          els.maneuverBadge.className = active
+            ? "px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-200"
+            : "px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-500/20 border border-indigo-400/35 text-indigo-200";
+        }
+      }
+      function resetWave(waveIndex = game.waveIdx, endless = game.endlessMode) {
+        game.waveIdx = Math.max(0, Math.min(waveIndex, BASE_LEVEL_COUNT - 1));
+        game.endlessMode = Boolean(endless);
+        if (game.endlessMode && game.endlessWaveNum < 1) {
+          game.endlessWaveNum = 1;
+        }
+
+        const wave = WAVES[game.waveIdx];
+        game.phase = "planning";
+        game.paused = false;
+        game.simTime = 0;
+        game.endlessSpawnTimer = 1.6;
+        game.endlessPlanetTimer = 0.8;
+        game.speed = game.endlessMode ? Math.min(680, 540 + game.endlessWaveNum * 18) : wave.preset.speed;
+        game.angleDeg = wave.preset.angle;
+        game.particles = [];
+        game.shockwaves = [];
+        game.shake = 0;
+
+        if (game.endlessMode) {
+          game.endlessSeq += 1;
+          game.planets = [
+            createRandomPlanet(game.endlessSeq, 0.1),
+            createRandomPlanet(game.endlessSeq + 1, 2.2)
+          ];
+          game.asteroids = [
+            createRandomAsteroid(++game.endlessSeq, game.endlessWaveNum),
+            createRandomAsteroid(++game.endlessSeq, game.endlessWaveNum)
+          ];
+          els.waveBadge.textContent = "Бесконечный режим ∞";
+          els.waveTitleShort.textContent = "Бесконечный режим (до первой ошибки)";
+        } else {
+          game.planets = (wave.planetTemplates || []).map((p, idx) => ({
+            ...p,
+            id: `P${idx + 1}`,
+            expired: false
+          }));
+          game.asteroids = wave.asteroids.map((a, idx) => ({
+            ...a,
+            idx,
+            angle: idx * 0.8,
+            maxHp: a.hp || 1,
+            hp: a.hp || 1,
+            hitCooldown: 0,
+            spawnDelay: a.spawnDelay || 0,
+            active: true,
+            intercepted: false,
+            minDistPx: Infinity,
+            closestTime: 0,
+            closestAst: { x: a.x, y: a.y },
+            closestInt: { x: BATTERY_POS.x, y: BATTERY_POS.y },
+            wasApproaching: false,
+            trail: [{ x: a.x, y: a.y }]
+          }));
+          els.waveBadge.textContent = `Волна ${wave.id}/${BASE_LEVEL_COUNT}`;
+          els.waveTitleShort.textContent = wave.name;
+        }
+
+        game.interceptors = [];
+        game.interceptedCount = 0;
+        game.gravityAssistUsed = false;
+        game.lives = game.maxLives;
+
+        els.pauseBtn.textContent = "⏸ Пауза";
+        els.launchBtn.disabled = false;
+        els.launchBtn.textContent = `🚀 СТАРТ СРАЗУ (${MAX_ACTIVE_INTERCEPTORS}/${MAX_ACTIVE_INTERCEPTORS})`;
+        els.summaryModal.classList.add("hidden");
+        els.summaryModal.classList.remove("flex");
+
+        recalculatePredictions();
+        syncControlLabels();
+      }
+
+      /**
+       * Мгновенный старт нового перехватчика при клике ЛКМ / тапе (до 2 аппаратов одновременно)
+       */
+      function startFlightImmediate() {
+        if (game.phase === "finished") return;
+        if (game.interceptors.length >= MAX_ACTIVE_INTERCEPTORS) return;
+
+        game.phase = "flight";
+        game.paused = false;
+
+        const rad = (game.angleDeg * Math.PI) / 180;
+        const vx = -Math.cos(rad) * game.speed * 0.42;
+        const vy = -Math.sin(rad) * game.speed * 0.42;
+
+        const newItc = {
+          x: BATTERY_POS.x,
+          y: BATTERY_POS.y,
+          vx,
+          vy,
+          prevVelAngle: Math.atan2(vy, vx),
+          trail: [{ x: BATTERY_POS.x, y: BATTERY_POS.y }],
+          shotStartTime: game.simTime,
+          gravityAssistUsed: false,
+          trackedDists: new Map()
+        };
+
+        game.interceptors.push(newItc);
+
+        game.shockwaves.push({ x: newItc.x, y: newItc.y, r: 6, maxR: 46, color: "#22d3ee", alpha: 0.95 });
+        spawnParticles(newItc.x, newItc.y, "#22d3ee", 14, 150);
+        SoundFX.playLaunch();
+        syncControlLabels();
+        updateHud();
+      }
+
+      function spawnParticles(x, y, color, count, maxSpeed = 180) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 25 + Math.random() * maxSpeed;
+          game.particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.35 + Math.random() * 0.35,
+            maxLife: 0.7,
+            color,
+            size: 2 + Math.random() * 3
+          });
+        }
+      }
+
+      function updateHud(overrideMissKm = null, overrideEta = null) {
+        els.scoreVal.textContent = String(game.score);
+        const hearts = "♥".repeat(Math.max(0, game.lives)) + "♡".repeat(Math.max(0, game.maxLives - game.lives));
+        els.domeHpPill.textContent = `ЖИЗНИ: ${hearts} (${Math.max(0, game.lives)}/${game.maxLives})`;
+        els.domeHpPill.className =
+          "px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold bg-slate-950/80 tabular-nums backdrop-blur-sm border " +
+          (game.lives >= 2
+            ? "border-emerald-400/30 text-emerald-300"
+            : game.lives === 1
+            ? "border-amber-400/40 text-amber-300"
+            : "border-rose-400/40 text-rose-300");
+
+        const totalAst = game.asteroids.length;
+        const hitAst = game.asteroids.filter((a) => a.intercepted).length;
+        els.hudTargets.textContent = game.endlessMode
+          ? `Сбито: ${hitAst}`
+          : `${hitAst} / ${totalAst}`;
+
+        if (overrideMissKm !== null) {
+          els.hudMiss.textContent = `${overrideMissKm} км`;
+          els.hudMiss.className =
+            "text-sm sm:text-base font-extrabold tabular-nums mt-0.5 " +
+            (overrideMissKm <= 500
+              ? "text-emerald-300"
+              : overrideMissKm <= 2000
+              ? "text-amber-300"
+              : "text-rose-300");
+        }
+
+        if (overrideEta !== null) {
+          els.hudEta.textContent = `${overrideEta.toFixed(2)} с`;
+        }
+
+        if (game.phase === "planning") {
+          els.hudPhase.textContent = game.paused ? "ПАУЗА" : "СЛОУ-МО 0.25×";
+          els.hudPhase.className = "text-xs sm:text-sm font-extrabold text-violet-300 tabular-nums mt-0.5";
+          els.radarHint.textContent = "Наведите курсор для прогноза • ЛКМ — мгновенный старт";
+          if (game.prediction) {
+            els.hudEta.textContent = `${game.prediction.etaSec.toFixed(2)} с`;
+            if (overrideMissKm === null) {
+              const m = game.prediction.missKm;
+              els.hudMiss.textContent = `${m} км`;
+              els.hudMiss.className =
+                "text-sm sm:text-base font-extrabold tabular-nums mt-0.5 " +
+                (m <= 500
+                  ? "text-emerald-300"
+                  : m <= 2000
+                  ? "text-amber-300"
+                  : "text-rose-300");
+            }
+          }
+        } else if (game.phase === "flight") {
+          const ready = MAX_ACTIVE_INTERCEPTORS - game.interceptors.length;
+          els.hudPhase.textContent = game.paused
+            ? "ПАУЗА"
+            : `ПОЛЁТ ${game.timeScale}× • ЗАЛП ${ready}/${MAX_ACTIVE_INTERCEPTORS}`;
+          els.hudPhase.className = "text-xs sm:text-sm font-extrabold text-cyan-300 tabular-nums mt-0.5";
+          els.radarHint.textContent =
+            ready > 0
+              ? `В воздухе ${game.interceptors.length}/${MAX_ACTIVE_INTERCEPTORS} • ЛКМ — пустить второй перехватчик`
+              : "Оба перехватчика в воздухе • Ожидаем сближения...";
+          if (game.prediction && overrideEta === null && game.interceptors.length > 0) {
+            const latestShot = game.interceptors[game.interceptors.length - 1];
+            const elapsedShot = game.simTime - (latestShot.shotStartTime || 0);
+            const rem = Math.max(0, game.prediction.closestTime - elapsedShot);
+            els.hudEta.textContent = `${rem.toFixed(2)} с`;
+          }
+        }
+      }
+
+      function stepSimulation(rawDt) {
+        if (game.paused || game.phase === "finished") {
+          updateParticlesAndShake(Math.min(rawDt, 0.05) * 0.4);
+          return;
+        }
+
+        const clampedDt = Math.max(0, Math.min(rawDt, 0.05));
+        const effDt =
+          game.phase === "planning"
+            ? clampedDt * 0.25
+            : clampedDt * game.timeScale;
+
+        game.simTime += effDt;
+        game.sweepAngle += clampedDt * 1.15;
+        if (game.sweepAngle > Math.PI * 1.5) {
+          game.sweepAngle -= Math.PI * 2;
+        }
+
+        // Анимация дрейфа фоновых звёзд
+        for (const st of game.bgStars) {
+          st.y += st.speedY * clampedDt;
+          st.twinklePhase += clampedDt * 2.4;
+          if (st.y > WORLD_H) {
+            st.y = 0;
+            st.x = (st.x + 137) % WORLD_W;
+          }
+        }
+
+        // В бесконечном режиме непрерывно появляются новые метеоры и временные планеты
+        if (game.endlessMode) {
+          const hitCount = game.asteroids.filter((a) => a.intercepted).length;
+          const difficulty = 1 + Math.floor(hitCount / 3);
+          const activeAstCount = game.asteroids.filter((a) => a.active).length;
+
+          // Если все метеоры на поле сбиты — ускоряем появление следующего до 0.35 с
+          if (activeAstCount === 0 && game.endlessSpawnTimer > 0.35) {
+            game.endlessSpawnTimer = 0.35;
+          }
+
+          game.endlessSpawnTimer -= effDt;
+          if (game.endlessSpawnTimer <= 0) {
+            game.endlessSpawnTimer = Math.max(1.2, 2.5 - difficulty * 0.12);
+            if (activeAstCount < 5) {
+              game.asteroids.push(createRandomAsteroid(++game.endlessSeq, difficulty));
+              if (activeAstCount === 0 && difficulty >= 2) {
+                game.asteroids.push(createRandomAsteroid(++game.endlessSeq, difficulty));
+              }
+            }
+          }
+
+          game.endlessPlanetTimer -= effDt;
+          if (game.endlessPlanetTimer <= 0) {
+            game.endlessPlanetTimer = 2.4 + Math.random() * 1.4;
+            // Удаляем планеты, которые уже полностью завершили свой жизненный цикл
+            game.planets = game.planets.filter((p) => {
+              const end = (p.appearAt ?? 0) + (p.lifetime ?? 5.0);
+              return game.simTime <= end;
+            });
+            if (game.planets.length < 3) {
+              const nextPlanet = createRandomPlanet(++game.endlessSeq, 0.05);
+              nextPlanet.appearAt = game.simTime + 0.05;
+              game.planets.push(nextPlanet);
+            }
+          }
+        }
+
+        // Движение всех активных астероидов (с уменьшенным влиянием планет и огибанием без отскока)
+        for (const ast of game.asteroids) {
+          if (!ast.active) continue;
+          if (ast.hitCooldown > 0) {
+            ast.hitCooldown = Math.max(0, ast.hitCooldown - effDt);
+          }
+          if (game.simTime < (ast.spawnDelay || 0)) continue;
+
+          const gAst = computeGravityAt(game.planets, ast.x, ast.y, game.simTime);
+          ast.vx += (ast.ax + gAst.gx * 0.25) * effDt;
+          ast.vy += (ast.ay + (gAst.gy - 18) * 0.25) * effDt;
+
+          // Планеты огибаются плавно, без упругого отскока как у мячика
+          for (const pl of game.planets) {
+            if (getPlanetStrengthAtTime(pl, game.simTime) <= 0.05) continue;
+            const dx = ast.x - pl.x;
+            const dy = ast.y - pl.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const safeR = pl.radius + ast.radius + 14;
+            if (dist < safeR) {
+              const nx = dx / dist;
+              const ny = dy / dist;
+              ast.x = pl.x + nx * safeR;
+              ast.y = pl.y + ny * safeR;
+            }
+          }
+
+          ast.x += ast.vx * effDt;
+          ast.y += ast.vy * effDt;
+
+          // Если на обычных уровнях (1–3) метеор улетает за боковые границы — сразу появляется другой
+          if (!game.endlessMode && (ast.x < -ast.radius - 12 || ast.x > WORLD_W + ast.radius + 12)) {
+            const replacement = createRandomAsteroid(game.waveIdx * 10 + (ast.idx || 0) + Math.floor(game.simTime * 10), game.waveIdx + 1);
+            ast.x = replacement.x;
+            ast.y = replacement.y;
+            ast.vx = replacement.vx;
+            ast.vy = replacement.vy;
+            ast.ax = replacement.ax;
+            ast.ay = replacement.ay;
+            ast.radius = replacement.radius;
+            ast.spin = replacement.spin;
+            ast.hp = replacement.hp;
+            ast.maxHp = replacement.maxHp;
+            ast.trail = [{ x: ast.x, y: ast.y }];
+            continue;
+          }
+
+          // Ограничение поля с боков в бесконечном режиме
+          if (ast.x < ast.radius + 10) {
+            ast.x = ast.radius + 10;
+            if (ast.vx < 0) ast.vx = Math.abs(ast.vx) * 0.6;
+          } else if (ast.x > WORLD_W - ast.radius - 10) {
+            ast.x = WORLD_W - ast.radius - 10;
+            if (ast.vx > 0) ast.vx = -Math.abs(ast.vx) * 0.6;
+          }
+
+          ast.angle = (ast.angle || 0) + (ast.spin || 1.5) * effDt;
+
+          const lastAstPt = ast.trail[ast.trail.length - 1];
+          if (!lastAstPt || Math.hypot(ast.x - lastAstPt.x, ast.y - lastAstPt.y) > 6) {
+            ast.trail.push({ x: ast.x, y: ast.y });
+            if (ast.trail.length > 75) ast.trail.shift();
+          }
+
+          // Проверка попадания астероида в купол планеты (снимает 1 жизнь; поражение при 0 жизней)
+          const domeDist = Math.hypot(ast.x - DOME_CENTER.x, ast.y - DOME_CENTER.y);
+          if (domeDist <= DOME_RADIUS + ast.radius || ast.y >= WORLD_H + 18) {
+            ast.active = false;
+            ast.trail = [];
+            game.lives = Math.max(0, game.lives - 1);
+            game.shake = 12;
+            game.shockwaves.push({
+              x: ast.x,
+              y: Math.min(ast.y, WORLD_H - 12),
+              r: 10,
+              maxR: 95,
+              color: "#fb7185",
+              alpha: 1
+            });
+            spawnParticles(ast.x, Math.min(ast.y, WORLD_H - 12), "#fb7185", 26, 200);
+            SoundFX.playExplosion(false);
+            updateHud();
+
+            if (game.lives <= 0) {
+              finishSimulation(true, false);
+              return;
+            }
+
+            // Если в обычной волне больше не осталось летящих астероидов и есть хотя бы 1 сбитый — завершаем волну
+            const anyAstLeft = game.asteroids.some((a) => a.active);
+            if (!game.endlessMode && !anyAstLeft) {
+              finishSimulation(false, false);
+              return;
+            }
+          }
+        }
+
+        // Движение всех активных перехватчиков (до 2 одновременно)
+        if (game.interceptors.length > 0) {
+          let liveMinDistPx = Infinity;
+
+          for (let i = game.interceptors.length - 1; i >= 0; i--) {
+            const itc = game.interceptors[i];
+            const g = computeGravityAt(game.planets, itc.x, itc.y, game.simTime);
+            itc.vx += g.gx * effDt;
+            itc.vy += g.gy * effDt;
+            itc.x += itc.vx * effDt;
+            itc.y += itc.vy * effDt;
+
+            const curVelAngle = Math.atan2(itc.vy, itc.vx);
+            let deltaAng = curVelAngle - (itc.prevVelAngle || curVelAngle);
+            while (deltaAng > Math.PI) deltaAng -= Math.PI * 2;
+            while (deltaAng < -Math.PI) deltaAng += Math.PI * 2;
+            if (Math.abs(deltaAng) > 0.015 && game.planets.some((p) => getPlanetStrengthAtTime(p, game.simTime) > 0.1)) {
+              itc.gravityAssistUsed = true;
+              game.gravityAssistUsed = true;
+            }
+            itc.prevVelAngle = curVelAngle;
+
+            const lastItcPt = itc.trail[itc.trail.length - 1];
+            if (!lastItcPt || Math.hypot(itc.x - lastItcPt.x, itc.y - lastItcPt.y) > 4) {
+              itc.trail.push({ x: itc.x, y: itc.y });
+              if (itc.trail.length > 90) itc.trail.shift();
+            }
+
+            // Столкновение с поверхностью активной планеты — перехватчик сгорает, но игра продолжается
+            let burnedInPlanet = false;
+            for (const pl of game.planets) {
+              if (getPlanetStrengthAtTime(pl, game.simTime) < 0.25) continue;
+              const dPl = Math.hypot(itc.x - pl.x, itc.y - pl.y);
+              if (dPl <= pl.radius + 5) {
+                game.shake = 7;
+                spawnParticles(itc.x, itc.y, pl.accent, 20, 170);
+                SoundFX.playExplosion(false);
+                burnedInPlanet = true;
+                break;
+              }
+            }
+            if (burnedInPlanet) {
+              game.interceptors.splice(i, 1);
+              if (game.interceptors.length === 0) {
+                game.phase = "planning";
+              }
+              continue;
+            }
+
+            let itcExpended = false;
+
+            for (const ast of game.asteroids) {
+              if (!ast.active) continue;
+              if (game.simTime < (ast.spawnDelay || 0)) continue;
+
+              const distPx = Math.hypot(ast.x - itc.x, ast.y - itc.y);
+              if (distPx < ast.minDistPx) {
+                ast.minDistPx = distPx;
+                ast.closestTime = Math.max(0, game.simTime - (itc.shotStartTime || 0));
+                ast.closestAst = { x: ast.x, y: ast.y };
+                ast.closestInt = { x: itc.x, y: itc.y };
+              }
+
+              if (distPx < liveMinDistPx) {
+                liveMinDistPx = distPx;
+              }
+
+              // Попадание по цели (бронированный астероид требует 2 попадания)
+              if (distPx <= 34 && ast.hitCooldown <= 0) {
+                ast.hp -= 1;
+                ast.hitCooldown = 0.28;
+                game.shake = 8;
+                itcExpended = true;
+
+                if (ast.hp <= 0) {
+                  ast.intercepted = true;
+                  ast.active = false;
+                  ast.trail = [];
+                  game.interceptedCount += 1;
+                  game.score += 350 + (itc.gravityAssistUsed ? 150 : 0);
+                  game.shockwaves.push({
+                    x: ast.x,
+                    y: ast.y,
+                    r: 8,
+                    maxR: 92,
+                    color: "#34d399",
+                    alpha: 1
+                  });
+                  spawnParticles(ast.x, ast.y, "#34d399", 28, 220);
+                  SoundFX.playExplosion(true);
+                } else {
+                  // Сбита броня — астероид получает импульс и ждёт второго попадания
+                  ast.vx *= 0.65;
+                  ast.vy *= 0.75;
+                  game.score += 180;
+                  game.shockwaves.push({
+                    x: ast.x,
+                    y: ast.y,
+                    r: 6,
+                    maxR: 54,
+                    color: "#fbbf24",
+                    alpha: 0.95
+                  });
+                  spawnParticles(ast.x, ast.y, "#fbbf24", 18, 160);
+                  SoundFX.playBeep(440, 0.12, "triangle", 0.1);
+                }
+                break;
+              }
+            }
+
+            if (itcExpended) {
+              game.interceptors.splice(i, 1);
+              const remainingActive = game.asteroids.some((a) => a.active);
+              if (!game.endlessMode && !remainingActive) {
+                finishSimulation(false, false);
+                return;
+              }
+              if (game.interceptors.length === 0) {
+                game.phase = "planning";
+              }
+              continue;
+            }
+
+            // При промахе перехватчик летит дальше и исчезает только при выходе за игровое поле
+            const outOfBounds =
+              itc.x < -30 || itc.x > WORLD_W + 30 || itc.y < -30 || itc.y > WORLD_H + 30;
+
+            if (outOfBounds) {
+              game.interceptors.splice(i, 1);
+              if (game.interceptors.length === 0) {
+                game.phase = "planning";
+              }
+            }
+          }
+
+          if (Number.isFinite(liveMinDistPx)) {
+            updateHud(Math.round(liveMinDistPx * KM_PER_PX), null);
+          }
+        }
+
+        if (game.interceptors.length < MAX_ACTIVE_INTERCEPTORS) {
+          recalculatePredictions();
+        }
+        updateParticlesAndShake(effDt);
+        updateHud();
+        syncControlLabels();
+      }
+
+      function updateParticlesAndShake(dt) {
+        for (let i = game.particles.length - 1; i >= 0; i--) {
+          const p = game.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.96;
+          p.vy *= 0.96;
+          p.life -= dt;
+          if (p.life <= 0) game.particles.splice(i, 1);
+        }
+
+        for (let i = game.shockwaves.length - 1; i >= 0; i--) {
+          const sw = game.shockwaves[i];
+          sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 8) + 45 * dt;
+          sw.alpha -= dt * 1.9;
+          if (sw.alpha <= 0 || sw.r >= sw.maxR) game.shockwaves.splice(i, 1);
+        }
+
+        game.shake = Math.max(0, game.shake - dt * 28);
+      }
+
+      function finishSimulation(hitDome = false, hitPlanet = false) {
+        if (game.phase === "finished") return;
+        game.phase = "finished";
+
+        const totalTargets = game.asteroids.length;
+        const hitTargets = game.asteroids.filter((a) => a.intercepted).length;
+        const levelCompleted = !game.endlessMode && game.lives > 0 && hitTargets > 0 && !game.asteroids.some((a) => a.active);
+
+        let bestMinDistPx = Infinity;
+        let bestEta = game.prediction ? game.prediction.etaSec : 0;
+
+        for (const ast of game.asteroids) {
+          if (ast.minDistPx < bestMinDistPx) {
+            bestMinDistPx = ast.minDistPx;
+            bestEta = Math.max(0, ast.closestTime);
+          }
+        }
+
+        const deltaRMinKm = Number.isFinite(bestMinDistPx)
+          ? Math.round(bestMinDistPx * KM_PER_PX)
+          : game.prediction
+          ? game.prediction.missKm
+          : 9999;
+
+        let rank = "F";
+        let tagText = "ПОРАЖЕНИЕ";
+        let titleText = "Защита планеты прорвана";
+        let explanation = "";
+        let pointsEarned = 0;
+
+        if (levelCompleted) {
+          rank = game.lives === game.maxLives && hitTargets === totalTargets ? "S" : "A";
+          tagText = "УРОВЕНЬ ЗАВЕРШЁН";
+          titleText =
+            hitTargets === totalTargets
+              ? "Все метеоры волны уничтожены!"
+              : `Волна отражена (осталось жизней: ${game.lives}/${game.maxLives})`;
+          pointsEarned = 400 + game.lives * 100 + (game.gravityAssistUsed ? 200 : 0);
+          const gravNote = game.gravityAssistUsed
+            ? " Использован гравитационный манёвр вокруг планеты!"
+            : "";
+          explanation = `Уровень пройден: сбито ${hitTargets} из ${totalTargets} метеоров, сохранено жизней: ${game.lives}/${game.maxLives} (точность Δr_min = ${deltaRMinKm} км, время сближения ${bestEta.toFixed(2)} с).${gravNote}`;
+          SoundFX.playExplosion(true);
+        } else {
+          rank = "F";
+          tagText = game.endlessMode ? "КОНЕЦ БЕСКОНЕЧНОГО РЕЖИМА" : "ЖИЗНИ ЗАКОНЧИЛИСЬ";
+          titleText = game.endlessMode
+            ? `Серия окончена — сбито метеоров: ${hitTargets}`
+            : "Все 3 жизни потеряны";
+          pointsEarned = 0;
+          explanation = game.endlessMode
+            ? `Все 3 жизни израсходованы. В бесконечном забеге вы сбили метеоров: ${hitTargets}. Нажмите «Повторить», чтобы попробовать снова.`
+            : `Астероиды пробили оборону и отняли все 3 жизни (сбито ${hitTargets} из ${totalTargets} целей). Завершите текущий уровень, чтобы открыть переход дальше.`;
+          SoundFX.playExplosion(false);
+        }
+
+        game.score += pointsEarned;
+        updateHud(deltaRMinKm, bestEta);
+
+        els.resTag.textContent = `${tagText} • +${pointsEarned} ОЧКОВ`;
+        els.resTitle.textContent = titleText;
+        els.resRank.textContent = rank;
+        els.resExplanation.textContent = explanation;
+        els.resIntercepted.textContent = game.endlessMode
+          ? `${hitTargets} (серия)`
+          : `${hitTargets} / ${totalTargets}`;
+        els.resEta.textContent = `${bestEta.toFixed(2)} с`;
+        els.resDeltaR.textContent = `${deltaRMinKm} км`;
+        els.resParams.textContent = `${game.speed} м/с • ${game.angleDeg}°`;
+
+        const isSuccess = levelCompleted;
+        els.resRank.className =
+          "w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-black border-2 shrink-0 " +
+          (isSuccess
+            ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/50"
+            : "bg-rose-500/20 text-rose-300 border-rose-400/50");
+
+        els.resDeltaR.className =
+          "font-extrabold tabular-nums mt-0.5 " +
+          (isSuccess ? "text-emerald-300" : "text-rose-300");
+
+        // Кнопка перехода на следующий уровень показывается ТОЛЬКО после завершения текущего уровня
+        if (levelCompleted) {
+          els.nextWaveBtn.classList.remove("hidden");
+          els.nextWaveBtn.textContent =
+            game.waveIdx + 1 < BASE_LEVEL_COUNT
+              ? "Следующий уровень →"
+              : "Бесконечный режим ∞ →";
+        } else {
+          els.nextWaveBtn.classList.add("hidden");
+        }
+
+        els.summaryModal.classList.remove("hidden");
+        els.summaryModal.classList.add("flex");
+      }
+
+      function syncCanvasSize() {
+        const rect = els.radarFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.floor(rect.width));
+        const h = Math.max(1, Math.floor(rect.height));
+
+        if (els.radarCanvas.width !== w * dpr || els.radarCanvas.height !== h * dpr) {
+          els.radarCanvas.width = w * dpr;
+          els.radarCanvas.height = h * dpr;
+        }
+
+        const scale = Math.min(w / WORLD_W, h / WORLD_H);
+        const ox = (w - WORLD_W * scale) * 0.5;
+        const oy = (h - WORLD_H * scale) * 0.5;
+        game.viewport = { scale, ox, oy };
+        return { w, h, dpr };
+      }
+
+      function drawPolyline(points, color, width, dash = []) {
+        if (!points || points.length < 2) return;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) {
+          ctx.lineTo(points[i].x, points[i].y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function renderRadar() {
+        const { w, h, dpr } = syncCanvasSize();
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        ctx.fillStyle = "#030712";
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.translate(game.viewport.ox, game.viewport.oy);
+        ctx.scale(game.viewport.scale, game.viewport.scale);
+
+        if (game.shake > 0) {
+          const sx = (Math.random() - 0.5) * game.shake;
+          const sy = (Math.random() - 0.5) * game.shake;
+          ctx.translate(sx, sy);
+        }
+
+        // Анимированный космический фон: пульсирующие туманности и мерцающие звёзды
+        const pulse = 0.5 + 0.5 * Math.sin(game.simTime * 0.9);
+        const neb1 = ctx.createRadialGradient(
+          WORLD_W * 0.24 + Math.cos(game.simTime * 0.25) * 28,
+          WORLD_H * 0.28 + Math.sin(game.simTime * 0.2) * 18,
+          20,
+          WORLD_W * 0.24,
+          WORLD_H * 0.28,
+          290
+        );
+        neb1.addColorStop(0, `rgba(56, 189, 248, ${0.09 + pulse * 0.04})`);
+        neb1.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = neb1;
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+        const neb2 = ctx.createRadialGradient(
+          WORLD_W * 0.78 + Math.sin(game.simTime * 0.22) * 26,
+          WORLD_H * 0.34,
+          18,
+          WORLD_W * 0.78,
+          WORLD_H * 0.34,
+          270
+        );
+        neb2.addColorStop(0, `rgba(139, 92, 246, ${0.10 + (1 - pulse) * 0.04})`);
+        neb2.addColorStop(1, "rgba(139, 92, 246, 0)");
+        ctx.fillStyle = neb2;
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+        for (const st of game.bgStars) {
+          const alpha = 0.28 + 0.62 * (0.5 + 0.5 * Math.sin(st.twinklePhase));
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = st.hue;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Сетка радара
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.08)";
+        ctx.lineWidth = 1;
+        for (let gx = 0; gx <= WORLD_W; gx += 80) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, WORLD_H);
+          ctx.stroke();
+        }
+        for (let gy = 0; gy <= WORLD_H; gy += 80) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(WORLD_W, gy);
+          ctx.stroke();
+        }
+
+        // Сканирующий луч радара
+        ctx.save();
+        const beamGrad = ctx.createRadialGradient(
+          BATTERY_POS.x,
+          BATTERY_POS.y,
+          10,
+          BATTERY_POS.x,
+          BATTERY_POS.y,
+          540
+        );
+        beamGrad.addColorStop(0, "rgba(34, 211, 238, 0.16)");
+        beamGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(BATTERY_POS.x, BATTERY_POS.y);
+        ctx.arc(BATTERY_POS.x, BATTERY_POS.y, 540, game.sweepAngle - 0.18, game.sweepAngle);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Прогноз траекторий (показывается всегда, пока в батарее доступен хотя бы 1 из 2 перехватчиков)
+        if (game.phase !== "finished" && game.interceptors.length < MAX_ACTIVE_INTERCEPTORS && game.prediction) {
+          for (const astTraj of game.prediction.astTrajectories) {
+            if (astTraj.points && astTraj.points.length > 1) {
+              drawPolyline(astTraj.points, "rgba(251, 113, 133, 0.35)", 1.6, [5, 5]);
+            }
+          }
+          if (game.prediction.intPoints && game.prediction.intPoints.length > 1) {
+            drawPolyline(game.prediction.intPoints, "#22d3ee", 2.2, [7, 5]);
+          }
+          const cPt = game.prediction.closestInt;
+          if (cPt) {
+            ctx.save();
+            ctx.strokeStyle = "#22d3ee";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(cPt.x, cPt.y, 9, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Временные гравитирующие планеты (появляются на несколько секунд и исчезают)
+        for (const pl of game.planets) {
+          const strength = getPlanetStrengthAtTime(pl, game.simTime);
+          if (strength <= 0.02) continue;
+
+          ctx.save();
+          ctx.globalAlpha = strength;
+          const wellRadius = pl.radius * 3.4;
+          const wellGrad = ctx.createRadialGradient(pl.x, pl.y, pl.radius * 0.6, pl.x, pl.y, wellRadius);
+          wellGrad.addColorStop(0, "rgba(129, 140, 248, 0.28)");
+          wellGrad.addColorStop(0.65, "rgba(99, 102, 241, 0.08)");
+          wellGrad.addColorStop(1, "rgba(99, 102, 241, 0)");
+          ctx.fillStyle = wellGrad;
+          ctx.beginPath();
+          ctx.arc(pl.x, pl.y, wellRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(165, 180, 252, 0.28)";
+          ctx.setLineDash([4, 6]);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(pl.x, pl.y, wellRadius * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = pl.color;
+          ctx.strokeStyle = pl.accent;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(pl.x, pl.y, pl.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "700 11px Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(pl.name, pl.x, pl.y + pl.radius + 14);
+          ctx.restore();
+        }
+        // Активные астероиды (включая бронированные с 2 попаданиями)
+        for (const ast of game.asteroids) {
+          if (!ast.active) continue;
+          if (game.simTime < (ast.spawnDelay || 0)) continue;
+          const armored = (ast.maxHp || 1) >= 2;
+          const damaged = armored && ast.hp < ast.maxHp;
+
+          ctx.save();
+          ctx.translate(ast.x, ast.y);
+          ctx.rotate(ast.angle);
+
+          const glow = ctx.createRadialGradient(0, 0, ast.radius * 0.3, 0, 0, ast.radius * 1.9);
+          glow.addColorStop(0, armored ? "rgba(251, 191, 36, 0.35)" : "rgba(251, 113, 133, 0.35)");
+          glow.addColorStop(1, "rgba(251, 113, 133, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, ast.radius * 1.9, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = armored ? "#451a03" : "#334155";
+          ctx.strokeStyle = armored ? "#fbbf24" : "#fb7185";
+          ctx.lineWidth = armored ? 3.2 : 2.5;
+          ctx.beginPath();
+          const sides = 9;
+          for (let i = 0; i < sides; i++) {
+            const a = (i / sides) * Math.PI * 2;
+            const r = ast.radius * (i % 2 === 0 ? 1.05 : 0.82);
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          if (armored && !damaged) {
+            ctx.strokeStyle = "rgba(253, 224, 71, 0.75)";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, ast.radius + 5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.rotate(-ast.angle);
+          ctx.fillStyle = "#fef08a";
+          ctx.font = "800 10px Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          if (armored) {
+            ctx.fillText(`${ast.hp}/2`, 0, 0);
+          }
+          ctx.restore();
+        }
+
+        // Фактические следы только активных астероидов и активных перехватчиков
+        for (const ast of game.asteroids) {
+          if (ast.active && ast.trail.length > 1) {
+            drawPolyline(ast.trail, "#fb7185", 2.5);
+          }
+        }
+        for (const itc of game.interceptors) {
+          if (itc.trail.length > 1) {
+            drawPolyline(itc.trail, "#fbbf24", 3);
+          }
+        }
+
+        // Защитный купол планеты внизу
+        ctx.save();
+        const domeGrad = ctx.createRadialGradient(
+          DOME_CENTER.x,
+          DOME_CENTER.y,
+          DOME_RADIUS - 30,
+          DOME_CENTER.x,
+          DOME_CENTER.y,
+          DOME_RADIUS + 14
+        );
+        domeGrad.addColorStop(0, "rgba(16, 185, 129, 0.03)");
+        domeGrad.addColorStop(0.85, "rgba(52, 211, 153, 0.22)");
+        domeGrad.addColorStop(1, "rgba(52, 211, 153, 0.75)");
+        ctx.fillStyle = domeGrad;
+        ctx.beginPath();
+        ctx.arc(DOME_CENTER.x, DOME_CENTER.y, DOME_RADIUS, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(DOME_CENTER.x, DOME_CENTER.y, DOME_RADIUS, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Батарея ПКО
+        ctx.save();
+        ctx.fillStyle = "#0f172a";
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(BATTERY_POS.x, BATTERY_POS.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const rad = (game.angleDeg * Math.PI) / 180;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(BATTERY_POS.x, BATTERY_POS.y);
+        ctx.lineTo(
+          BATTERY_POS.x - Math.cos(rad) * 24,
+          BATTERY_POS.y - Math.sin(rad) * 24
+        );
+        ctx.stroke();
+        ctx.restore();
+
+        // Активные перехватчики (до 2 штук одновременно)
+        if (game.phase !== "finished") {
+          for (const itc of game.interceptors) {
+            ctx.save();
+            ctx.fillStyle = "#fbbf24";
+            ctx.beginPath();
+            ctx.arc(itc.x, itc.y, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#fffbeb";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Ударные волны и частицы
+        for (const sw of game.shockwaves) {
+          ctx.save();
+          ctx.strokeStyle = sw.color;
+          ctx.globalAlpha = Math.max(0, sw.alpha);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (const p of game.particles) {
+          ctx.save();
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Наведение по движению мыши/касания и мгновенный старт по ЛКМ (можно пускать до 2 перехватчиков)
+      els.radarCanvas.addEventListener("pointermove", (e) => {
+        if (game.phase === "finished") return;
+        const rect = els.radarCanvas.getBoundingClientRect();
+        const wx = (e.clientX - rect.left - game.viewport.ox) / game.viewport.scale;
+        const wy = (e.clientY - rect.top - game.viewport.oy) / game.viewport.scale;
+        aimTowardWorldPoint(wx, wy, false);
+      });
+
+      els.radarCanvas.addEventListener("pointerdown", (e) => {
+        if (game.phase === "finished") return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (game.interceptors.length >= MAX_ACTIVE_INTERCEPTORS) return;
+
+        const rect = els.radarCanvas.getBoundingClientRect();
+        const wx = (e.clientX - rect.left - game.viewport.ox) / game.viewport.scale;
+        const wy = (e.clientY - rect.top - game.viewport.oy) / game.viewport.scale;
+        aimTowardWorldPoint(wx, wy, false);
+        startFlightImmediate();
+      });
+
+      els.criteriaToggleBtn.addEventListener("click", () => {
+        const isOpen = !els.criteriaPopover.classList.contains("hidden");
+        els.criteriaPopover.classList.toggle("hidden", isOpen);
+        els.criteriaToggleBtn.setAttribute("aria-expanded", String(!isOpen));
+        els.criteriaChevron.textContent = isOpen ? "▾" : "▴";
+      });
+
+      els.launchBtn.addEventListener("click", startFlightImmediate);
+
+      els.spd1Btn.addEventListener("click", () => {
+        game.timeScale = 1;
+        els.spd1Btn.className = "arcade-btn px-2.5 py-1 rounded-md text-xs font-extrabold bg-cyan-500/25 text-cyan-300";
+        els.spd2Btn.className = "arcade-btn px-2.5 py-1 rounded-md text-xs font-extrabold text-slate-400 hover:text-white";
+        updateHud();
+      });
+
+      els.spd2Btn.addEventListener("click", () => {
+        game.timeScale = 2;
+        els.spd2Btn.className = "arcade-btn px-2.5 py-1 rounded-md text-xs font-extrabold bg-cyan-500/25 text-cyan-300";
+        els.spd1Btn.className = "arcade-btn px-2.5 py-1 rounded-md text-xs font-extrabold text-slate-400 hover:text-white";
+        updateHud();
+      });
+
+      els.pauseBtn.addEventListener("click", () => {
+        if (game.phase === "finished") return;
+        game.paused = !game.paused;
+        els.pauseBtn.textContent = game.paused ? "▶ Продолжить" : "⏸ Пауза";
+        updateHud();
+      });
+
+      els.resetBtn.addEventListener("click", () => {
+        resetWave(game.waveIdx, game.endlessMode);
+        SoundFX.playBeep(480, 0.06, "sine", 0.06);
+      });
+
+      els.soundBtn.addEventListener("click", () => {
+        SoundFX.enabled = !SoundFX.enabled;
+        els.soundBtn.textContent = SoundFX.enabled ? "🔊 Звук" : "🔇 Выкл";
+        els.soundBtn.className = SoundFX.enabled
+          ? "arcade-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 min-h-[34px]"
+          : "arcade-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 text-slate-400 min-h-[34px]";
+      });
+
+      els.retryWaveBtn.addEventListener("click", () => {
+        resetWave(game.waveIdx, game.endlessMode);
+      });
+
+      els.nextWaveBtn.addEventListener("click", () => {
+        if (game.endlessMode) {
+          game.endlessWaveNum += 1;
+          resetWave(BASE_LEVEL_COUNT - 1, true);
+          return;
+        }
+        if (game.waveIdx + 1 < BASE_LEVEL_COUNT) {
+          resetWave(game.waveIdx + 1, false);
+        } else {
+          game.endlessWaveNum = 1;
+          resetWave(BASE_LEVEL_COUNT - 1, true);
+        }
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space") {
+          e.preventDefault();
+          if (game.phase !== "finished" && !game.paused && game.interceptors.length < MAX_ACTIVE_INTERCEPTORS) {
+            startFlightImmediate();
+          } else if (game.phase !== "finished") {
+            els.pauseBtn.click();
+          }
+        }
+      });
+
+      function mainLoop(nowMs) {
+        if (!game.lastFrameMs) game.lastFrameMs = nowMs;
+        const dt = (nowMs - game.lastFrameMs) / 1000;
+        game.lastFrameMs = nowMs;
+
+        stepSimulation(dt);
+        renderRadar();
+        requestAnimationFrame(mainLoop);
+      }
+
+      window.addEventListener("load", () => {
+        resetWave(0);
+        requestAnimationFrame(mainLoop);
+      });
+    })();
+  </script>
+</body>
+</html>
